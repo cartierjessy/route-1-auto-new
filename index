@@ -1,0 +1,336 @@
+import SwiftUI
+
+// ---------------------------------------------------
+// Route 1 Auto Parts — Playgrounds-safe single file
+// Home: Year/Make/Model → results → detail → cart.
+// Years are Strings so you see "2009" (no commas).
+// ---------------------------------------------------
+
+// MARK: - Models
+
+struct Fitment: Hashable {
+    let make: String
+    let model: String
+    let years: ClosedRange<Int>
+    
+    func fits(_ year: Int, _ make: String, _ model: String) -> Bool {
+        self.make.caseInsensitiveCompare(make) == .orderedSame &&
+        self.model.caseInsensitiveCompare(model) == .orderedSame &&
+        years.contains(year)
+    }
+}
+
+struct Part: Identifiable, Hashable {
+    let id = UUID()
+    let title: String
+    let price: Double
+    let condition: String
+    let category: String
+    let fitments: [Fitment]
+}
+
+// MARK: - Sample Data
+
+let SAMPLE_PARTS: [Part] = [
+    Part(
+        title: "VW GTI Front Bumper Cover (Pure White)",
+        price: 249.99,
+        condition: "Used - Good",
+        category: "Body",
+        fitments: [Fitment(make: "Volkswagen", model: "Golf/GTI", years: 2015...2021)]
+    ),
+    Part(
+        title: "Tesla Model 3 Headlight LH (Matrix)",
+        price: 399.00,
+        condition: "Used - Like New",
+        category: "Lighting",
+        fitments: [Fitment(make: "Tesla", model: "Model 3", years: 2021...2024)]
+    ),
+    Part(
+        title: "BMW F30 M-Sport Steering Wheel (Heated)",
+        price: 275.50,
+        condition: "Refurbished",
+        category: "Interior",
+        fitments: [Fitment(make: "BMW", model: "3 Series", years: 2012...2018)]
+    ),
+    Part(
+        title: "Toyota Camry Radiator Support (Steel)",
+        price: 180.00,
+        condition: "Used - Good",
+        category: "Body",
+        fitments: [Fitment(make: "Toyota", model: "Camry", years: 2018...2023)]
+    ),
+    Part(
+        title: "Ford F-150 Tail Lamp RH (LED)",
+        price: 210.00,
+        condition: "Used - Good",
+        category: "Lighting",
+        fitments: [Fitment(make: "Ford", model: "F-150", years: 2015...2020)]
+    )
+]
+
+// MARK: - Root ContentView
+
+struct ContentView: View {
+    // Years as STRINGS so no locale commas like "2,009"
+    private let years: [String] = Array(1990...2035).reversed().map(String.init)
+    private let makes: [String] = [
+        "Acura","Audi","BMW","Chevrolet","Dodge","Ford","Honda","Hyundai",
+        "Jeep","Kia","Mazda","Mercedes-Benz","Nissan","Subaru","Tesla",
+        "Toyota","Volkswagen"
+    ]
+    private let modelsByMake: [String:[String]] = [
+        "Acura": ["ILX","TLX","MDX","RDX"],
+        "Audi": ["A3","A4","A6","Q5","Q7"],
+        "BMW": ["3 Series","5 Series","X3","X5"],
+        "Chevrolet": ["Silverado","Malibu","Equinox","Camaro"],
+        "Dodge": ["Charger","Challenger","Durango"],
+        "Ford": ["F-150","Fusion","Escape","Mustang","Explorer"],
+        "Honda": ["Civic","Accord","CR-V","Pilot"],
+        "Hyundai": ["Elantra","Sonata","Tucson","Santa Fe"],
+        "Jeep": ["Wrangler","Grand Cherokee","Cherokee","Compass"],
+        "Kia": ["Forte","Optima","Sportage","Sorento"],
+        "Mazda": ["Mazda3","Mazda6","CX-5","CX-9"],
+        "Mercedes-Benz": ["C-Class","E-Class","GLC","GLE"],
+        "Nissan": ["Altima","Sentra","Rogue","Pathfinder"],
+        "Subaru": ["Impreza","Legacy","Forester","Outback"],
+        "Tesla": ["Model 3","Model Y","Model S","Model X"],
+        "Toyota": ["Corolla","Camry","RAV4","Tacoma"],
+        "Volkswagen": ["Jetta","Golf/GTI","Passat","Tiguan"]
+    ]
+    
+    // Selections (defaults)
+    @State private var selectedYear: String = "2023"
+    @State private var selectedMake: String = "Toyota"
+    @State private var selectedModel: String = "Camry"
+    
+    // Simple cart: Part -> quantity
+    @State private var cart: [Part:Int] = [:]
+    
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                // Header
+                VStack(spacing: 6) {
+                    Text("Route 1 Auto Parts")
+                        .font(.largeTitle).bold().multilineTextAlignment(.center)
+                    Text("Find parts that fit your vehicle")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.top, 24)
+                
+                // Vehicle selectors
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("Year", selection: $selectedYear) {
+                        ForEach(years, id: \.self) { y in
+                            Text(verbatim: y).tag(y) // exact "2009", no commas
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    
+                    // Reset model when make changes
+                    Picker("Make", selection: Binding(
+                        get: { selectedMake },
+                        set: { newMake in
+                            selectedMake = newMake
+                            selectedModel = modelsByMake[newMake]?.first ?? ""
+                        })
+                    ) {
+                        ForEach(makes, id: \.self) { m in
+                            Text(m).tag(m)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    
+                    Picker("Model", selection: $selectedModel) {
+                        ForEach(modelsByMake[selectedMake] ?? [], id: \.self) { model in
+                            Text(model).tag(model)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+                .padding()
+                .background(.thinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                
+                // Go to results
+                NavigationLink {
+                    ResultsView(
+                        year: Int(selectedYear) ?? 0,
+                        make: selectedMake,
+                        model: selectedModel,
+                        cart: $cart
+                    )
+                } label: {
+                    Label("Search Parts", systemImage: "magnifyingglass.circle.fill")
+                        .font(.headline)
+                        .padding(.horizontal, 20).padding(.vertical, 12)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.2)))
+                }
+                
+                // Cart summary
+                if !cart.isEmpty {
+                    let totalQty = cart.values.reduce(0,+)
+                    let total = cart.reduce(0.0) { $0 + ($1.key.price * Double($1.value)) }
+                    Text("Cart: \(totalQty) item(s) – \(total.asMoney)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal)
+            .navigationTitle("Home")
+        }
+    }
+}
+
+// MARK: - Results & Detail
+
+struct ResultsView: View {
+    let year: Int
+    let make: String
+    let model: String
+    @Binding var cart: [Part:Int]
+    
+    private var matchingParts: [Part] {
+        SAMPLE_PARTS.filter { p in
+            p.fitments.contains { $0.fits(year, make, model) }
+        }
+    }
+    
+    var body: some View {
+        List(matchingParts) { part in
+            NavigationLink {
+                PartDetailView(part: part, cart: $cart)
+            } label: {
+                PartRow(part: part)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("\(year) \(make) \(model)")
+        .overlay {
+            if matchingParts.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "wrench.and.screwdriver").font(.largeTitle)
+                    Text("No parts found").font(.headline)
+                    Text("Try another year, make, or model.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+struct PartRow: View {
+    let part: Part
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(.quaternary)
+                Image(systemName: systemIcon(for: part.category)).font(.title2)
+            }
+            .frame(width: 64, height: 52)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(part.title).font(.subheadline).lineLimit(2)
+                Text(part.category).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(part.price.asMoney)
+                    Spacer()
+                    Text(part.condition)
+                        .font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.thinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+    
+    private func systemIcon(for category: String) -> String {
+        switch category {
+        case "Body": return "car.side"
+        case "Lighting": return "lightbulb"
+        case "Interior": return "steeringwheel"
+        case "Engine": return "gearshape"
+        case "Suspension": return "bolt"
+        case "Accessories": return "puzzlepiece.extension"
+        default: return "shippingbox"
+        }
+    }
+}
+
+struct PartDetailView: View {
+    let part: Part
+    @Binding var cart: [Part:Int]
+    @State private var qty = 1
+    
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(.quaternary).frame(height: 200)
+                    Image(systemName: "shippingbox").font(.system(size: 56))
+                }
+                
+                Text(part.title).font(.title3).bold()
+                HStack {
+                    Text(part.price.asMoney).font(.title3).bold()
+                    Spacer()
+                    Text(part.condition).foregroundStyle(.secondary)
+                }
+                Text("Category: \(part.category)").font(.subheadline)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Fitment").font(.headline)
+                    ForEach(part.fitments, id: \.self) { f in
+                        Text("\(f.make) \(f.model) (\(f.years.lowerBound)–\(f.years.upperBound))")
+                            .font(.caption)
+                    }
+                }
+                
+                Stepper("Quantity: \(qty)", value: $qty, in: 1...50)
+                
+                Button {
+                    cart[part] = min(50, (cart[part] ?? 0) + qty)
+                } label: {
+                    Label("Add to Cart", systemImage: "cart.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+        }
+        .navigationTitle("Details")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Money formatting
+
+extension Double {
+    var asMoney: String {
+        self.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))
+    }
+}
+
+// MARK: - Preview
+
+#Preview {
+    ContentView()
+}
+
+// ---------------------------------------------------
+// If you move to Xcode later, you can use this:
+// ---------------------------------------------------
+// @main
+// struct Route1AutoPartsApp: App {
+//     var body: some Scene {
+//         WindowGroup {
+//             ContentView()
+//         }
+//     }
+// }
+
